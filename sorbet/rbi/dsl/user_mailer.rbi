@@ -14,9 +14,10 @@ class UserMailer
       params(
         user: ::User,
         origin: T.nilable(::String),
-        language: T.nilable(::String)
+        language: T.nilable(::String),
+        requested_by_user: T::Boolean
       ).returns(::ActionMailer::MessageDelivery)
     end
-    def email_confirmation(user, origin = T.unsafe(nil), language = T.unsafe(nil)); end
+    def email_confirmation(user, origin = T.unsafe(nil), language = T.unsafe(nil), requested_by_user: T.unsafe(nil)); end
   end
 end

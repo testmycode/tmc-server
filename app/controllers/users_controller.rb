@@ -5,6 +5,9 @@
 class UsersController < ApplicationController
   extend T::Sig
   include AccountCredentialsForm
+
+  VERIFICATION_EMAIL_RESEND_MIN_ADDRESS_AGE = T.let(1.day, ActiveSupport::Duration)
+
   skip_authorization_check
   # Stale legacy deletion forms must still redirect, whatever the forgery protection strategy.
   skip_forgery_protection only: :redirect_to_account_deletion
@@ -125,7 +128,8 @@ class UsersController < ApplicationController
     user = User.find(params[:user_id])
     raise 'Access denied' if user != current_user && !current_user.administrator?
     raise 'Already verified' if user.email_verified?
-    UserMailer.email_confirmation(user).deliver_now
+    return redirect_to root_path, alert: 'You can request a new verification email one day after signing up or changing your email address.' unless verification_email_resend_allowed?(user)
+    UserMailer.email_confirmation(user, requested_by_user: true).deliver_now
     redirect_to root_path, notice: "Verification email sent to #{user.email}."
   end
 
@@ -140,6 +144,13 @@ class UsersController < ApplicationController
   end
 
   private
+    sig { params(user: User).returns(T::Boolean) }
+    def verification_email_resend_allowed?(user)
+      return true if SiteSetting.value('send_account_confirmation_email') || current_user.administrator?
+      address_set_at = RecentlyChangedUserDetail.email_changed.where(user_id: user.id).maximum(:created_at) || T.must(user.created_at)
+      address_set_at <= VERIFICATION_EMAIL_RESEND_MIN_ADDRESS_AGE.ago
+    end
+
     sig { void }
     def set_password
       user = T.must(@user)

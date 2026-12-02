@@ -5,9 +5,10 @@ require 'cgi'
 
 class UserMailer < ActionMailer::Base
   extend T::Sig
-  sig { params(user: User, origin: T.nilable(String), language: T.nilable(String)).void }
-  def email_confirmation(user, origin = nil, language = nil)
-    return unless SiteSetting.value('send_account_confirmation_email')
+  # `requested_by_user` ignores `send_account_confirmation_email`; the caller decides who may request.
+  sig { params(user: User, origin: T.nilable(String), language: T.nilable(String), requested_by_user: T::Boolean).void }
+  def email_confirmation(user, origin = nil, language = nil, requested_by_user: false)
+    return unless requested_by_user || SiteSetting.value('send_account_confirmation_email')
 
     # For the Elements course, emails often bounce because the course does not mention mooc.fi handles the technical implementation of the course.
     # To protect our delivery rates we temporaily disable sending this email.
