@@ -273,4 +273,53 @@ describe UsersController, type: :controller do
       expect(response.body).not_to include('user-settings/permissions')
     end
   end
+
+  describe 'POST send_verification_email' do
+    let!(:user) { FactoryBot.create(:user, email_verified: false, created_at: 2.days.ago) }
+
+    before :each do
+      controller.current_user = user
+      allow(SiteSetting).to receive(:value).and_call_original
+      allow(SiteSetting).to receive(:value).with('send_account_confirmation_email').and_return(false)
+    end
+
+    def mails_sent_by_resend
+      before = ActionMailer::Base.deliveries.size
+      post :send_verification_email, params: { user_id: user.id }
+      ActionMailer::Base.deliveries.size - before
+    end
+
+    it 'sends the mail when the address is at least a day old and confirmation emails are off' do
+      expect(mails_sent_by_resend).to eq(1)
+      expect(flash[:notice]).to include('Verification email sent')
+    end
+
+    it 'refuses with an error for a newer account when confirmation emails are off' do
+      user.update!(created_at: 1.hour.ago)
+
+      expect(mails_sent_by_resend).to eq(0)
+      expect(flash[:alert]).to include('one day after')
+    end
+
+    it 'refuses with an error when the email address changed within a day' do
+      RecentlyChangedUserDetail.email_changed.create!(old_value: 'old@example.com', new_value: user.email, username: user.login, user_id: user.id)
+
+      expect(mails_sent_by_resend).to eq(0)
+      expect(flash[:alert]).to include('one day after')
+    end
+
+    it 'lets an administrator send the mail to a newer account' do
+      user.update!(created_at: 1.hour.ago)
+      controller.current_user = FactoryBot.create(:admin)
+
+      expect(mails_sent_by_resend).to eq(1)
+    end
+
+    it 'sends the mail to a newer account when confirmation emails are on' do
+      allow(SiteSetting).to receive(:value).with('send_account_confirmation_email').and_return(true)
+      user.update!(created_at: 1.hour.ago)
+
+      expect(mails_sent_by_resend).to eq(1)
+    end
+  end
 end
